@@ -10,10 +10,6 @@ Download `skychart.html` and open it in a modern browser.
 
 With GitHub Pages enabled for this repository, it can also be used online at `https://mohammadkad.github.io/SkyChart/skychart.html`.
 
-| Dark | Light | Night |
-|---|---|---|
-| ![Dark theme](docs/dark.png) | ![Light theme](docs/light.png) | ![Night vision theme](docs/night.png) |
-
 ## Capabilities
 
 ### Sky chart
