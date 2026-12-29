@@ -1,0 +1,130 @@
+<!doctype html>
+<!--
+  SkyChart HTML - a single-file web version of skychart-flask / Cartes du Ciel.
+  Copyright (C) Mohammad Kadkhodaei. GPL-2.0-or-later.
+  Sky data: Cartes du Ciel (Patrick Chevalley, GPL), OpenNGC (Mattia Verga, CC-BY-SA-4.0).
+  Includes astronomy-engine (Don Cross, MIT) and jalaali-js (Behrang Noruzi Niya, MIT).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkyChart HTML</title>
+<style>
+:root{--bg:#0b1020;--panel:#111831;--field:#0b1124;--line:#26325a;--fg:#d5def5;--mute:#8393bd;--acc:#f0b94f;--fri:#ff8b7a;--card:#060a16ee;--halo:#000;color-scheme:dark;accent-color:var(--acc)}
+:root[data-theme=light]{--bg:#fff;--panel:#f3f5fa;--field:#fff;--line:#c9d1e3;--fg:#17203a;--mute:#56648a;--acc:#9a6200;--fri:#c0321f;--card:#ffffffee;--halo:#fff;color-scheme:light}
+/* night vision: keep only the red channel, so no green or blue light leaves the page */
+:root[data-theme=night]{background:#000}
+:root[data-theme=night] body{filter:url(#redonly)}
+*{box-sizing:border-box}
+body>svg{width:0;height:0}
+body{margin:0;display:flex;height:100vh;height:100dvh;background:var(--bg);color:var(--fg);font:13px/1.45 system-ui,Tahoma,sans-serif}
+aside{width:340px;flex:none;overflow-y:auto;padding:12px;background:var(--panel);border-right:1px solid var(--line)}
+main{flex:1;position:relative;min-width:0}
+#sky{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+h1{font-size:17px;margin:0 0 2px}
+#byline{margin:0 0 8px;color:var(--mute);font-size:12px}
+details{border-top:1px solid var(--line);padding:8px 0}
+summary{cursor:pointer;font-weight:600;margin-bottom:6px}
+input,select,button{font:inherit;color:var(--fg);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:4px 7px}
+button{cursor:pointer}button:hover{border-color:var(--acc)}
+.row{display:flex;gap:5px;margin:5px 0;flex-wrap:wrap;align-items:center}.row>*{flex:1;min-width:0}
+label{color:var(--mute)}label input,label select{display:block;width:100%}
+.chk{display:inline-block;margin-right:8px}.chk input{display:inline;width:auto}
+#now-fa{direction:rtl;font-size:18px;color:var(--acc);text-align:center}
+#now-en{text-align:center;color:var(--mute)}
+#cal{direction:rtl;display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+#cal b{color:var(--mute);font-weight:400}
+#cal button{padding:3px 0;position:relative}
+#cal button.sel{background:var(--acc);color:var(--field)}
+#cal button.fri{color:var(--fri)}
+#cal button.ecl::after{content:"●";position:absolute;top:-4px;left:2px;font-size:9px;color:#ff6a3d}
+#cal button.sel.fri{color:var(--field)}
+#eclist button{display:block;width:100%;text-align:left;margin:3px 0}
+#eclist small{color:var(--mute);display:block}
+#eclist button.best{font-size:11px;margin-top:-2px;color:var(--mute)}
+#eclist .vis{border-left:3px solid var(--acc)}
+table{width:100%;border-collapse:collapse}td,th{padding:2px 3px;text-align:right}td:first-child,th:first-child{text-align:left}
+#inset{position:absolute;right:10px;top:10px;width:min(270px,55%);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}
+#inset canvas{width:100%;display:block}
+@media(max-width:760px){#info{font-size:11px}#inset{width:44%!important;font-size:11px}}
+#info{position:absolute;left:10px;bottom:8px;right:10px;color:var(--mute);pointer-events:none;text-shadow:0 0 4px var(--halo)}
+#themes button[aria-pressed=true]{background:var(--acc);color:var(--field);border-color:var(--acc)}
+@media(max-width:760px){body{flex-direction:column}main{order:-1;flex:none;height:58dvh}aside{width:100%;flex:1;min-height:0}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="redonly" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".45 .55 .25 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter></svg>
+<aside>
+  <h1>SkyChart HTML ✦</h1>
+  <p id="byline">Author: Mohammad Kadkhodaei<br>Version 1.0.0</p>
+  <div class="row" id="themes" role="group" aria-label="Theme">
+    <button data-theme-btn="dark">🌙 Dark</button><button data-theme-btn="light">☀ Light</button><button data-theme-btn="night" title="Night vision (red)">🔴 Night</button>
+  </div>
+  <div id="now-fa"></div><div id="now-en"></div>
+
+  <details open><summary>Time travel · سفر در زمان</summary>
+    <div class="row"><input id="dt" type="datetime-local" step="1" min="0623-01-01T00:00" max="2999-12-31T23:59"></div>
+    <div class="row" dir="rtl">
+      <input id="jy" type="number" min="2" max="2378" title="سال" aria-label="سال">
+      <select id="jm" aria-label="ماه"></select>
+      <input id="jd" type="number" min="1" max="31" title="روز" aria-label="روز">
+      <button id="jgo">برو</button>
+    </div>
+    <div class="row" id="steps"></div>
+    <div class="row">
+      <button id="back" title="Play backwards">◀</button><button id="pause">⏸</button><button id="fwd" title="Play forwards">▶</button>
+      <select id="speed" style="flex:3"></select>
+      <button id="now">Now</button>
+    </div>
+  </details>
+
+  <details open><summary>Place</summary>
+    <div class="row"><select id="city"></select><button id="geo">My location</button></div>
+    <div class="row">
+      <label>Latitude<input id="lat" type="number" step="0.01" min="-90" max="90"></label>
+      <label>Longitude (E+)<input id="lon" type="number" step="0.01" min="-180" max="180"></label>
+    </div>
+    <label>Time zone<select id="tz"></select></label>
+  </details>
+
+  <details open><summary>Eclipses · گرفتگی</summary>
+    <div class="row">
+      <select id="ectype"><option value="all">Solar + lunar</option><option value="solar">Solar ☀</option><option value="lunar">Lunar ☾</option></select>
+      <label class="chk"><input type="checkbox" id="ecvis"> visible here</label>
+    </div>
+    <div class="row"><button id="ecprev">◀ Previous</button><button id="ecnext">Next ▶</button></div>
+    <div id="eclist"></div>
+  </details>
+
+  <details open><summary>Calendar · گاهشمار هجری شمسی</summary>
+    <div class="row" dir="rtl"><button id="mprev">›</button><b id="mtitle" style="flex:4;text-align:center"></b><button id="mnext">‹</button></div>
+    <div id="cal"></div>
+    <p id="nowruz" dir="rtl"></p>
+  </details>
+
+  <details open><summary>View</summary>
+    <div class="row">
+      <button data-az="0">N</button><button data-az="90">E</button><button data-az="180">S</button><button data-az="270">W</button><button data-az="z">Zenith</button>
+    </div>
+    <div id="layers"></div>
+    <label>Faintest star magnitude <span id="magv"></span><input id="mag" type="range" min="3" max="7" step="0.1"></label>
+  </details>
+
+  <details><summary>Sun, Moon &amp; planets</summary>
+    <table><thead><tr><th>Body</th><th>Alt</th><th>Az</th><th>Rise</th><th>Set</th></tr></thead><tbody id="bodies"></tbody></table>
+  </details>
+</aside>
+<main>
+  <canvas id="sky" aria-label="Sky chart"></canvas>
+  <div id="inset" hidden><b id="ititle"></b><canvas id="ecl" width="520" height="520"></canvas><div id="itext"></div>
+    <div class="row"><button id="ifind">Look at it</button></div>
+    <input id="scrub" type="range" min="-200" max="200" value="0" style="width:100%" title="Scrub around maximum" aria-label="Minutes from maximum"></div>
+  <div id="info">Drag to look around · wheel or pinch to zoom · tap an object to identify it</div>
+</main>
+<script>/*ASTRONOMY*/</script>
+<script>/*JALAALI*/</script>
+<script>/*DATA*/</script>
+<script>/*APP*/</script>
+</body>
+</html>
